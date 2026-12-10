@@ -37,3 +37,16 @@ go run -race bank.go mutex  # no race reported
 **With channels**, goroutines never touch the balances. They only send `Transaction{Amount, Source, CustomerID}` requests. A single processor goroutine owns the ledger and applies every double entry (`customerBalance -= amount; bankBalance += amount`). Because only one goroutine ever writes, no lock is needed, and customer + bank always adds up to the starting total. Real banking systems work the same way: ledger updates go through one central place. This fits Go's motto: *"Don't communicate by sharing memory; share memory by communicating."*
 
 The order of transactions changes from run to run in every concurrent version, because the scheduler decides which goroutine runs first. Correctness should never depend on that order. The mutex and the channel both make sure it doesn't.
+
+## Connection to lecture (Topic K – Multi-Threaded Programming)
+
+The lecture's `Account.withdraw` example (slides 24–25) has the same bug as `withdrawUnsafe`. Two threads both pass `amount <= balance` before either one updates the balance. The slides fix it by making `withdraw` a `synchronized` method so that it runs atomically (slides 26–28). Here is how the Java ideas carry over to Go:
+
+| Java (lecture) | Go (this lab) |
+|---|---|
+| `Thread` / `Runnable`, `start()` | `go func()`, a goroutine (managed by the Go runtime rather than the JVM) |
+| `join()`, waiting for a thread to finish | `sync.WaitGroup`: `Add()`, `Done()`, `Wait()` |
+| `synchronized` method or block (object lock) | `mu.Lock()` / `defer mu.Unlock()` around the check-then-act section |
+| `sleep()`, the non-runnable state | `time.Sleep()`, used here to widen the race window |
+| Threads communicating through shared variables | Goroutines communicating through a **channel** (`chan Transaction`) to a single ledger processor |
+| Nondeterministic order of thread execution | The order of transactions changes on every run |
